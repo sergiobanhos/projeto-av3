@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.git/
+.gitignore
+.env
+transito.db
+*.pt
+assets/
+.gemini/
+project.md
+tests/

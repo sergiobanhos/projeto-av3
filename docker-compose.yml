@@ -1,0 +1,80 @@
+version: '3.8'
+
+services:
+  # 1. Banco de Dados Compartilhado (PostgreSQL)
+  # Essencial para concorrência limpa de escritas concorrentes feitas por múltiplos nós da API
+  db:
+    image: postgres:15-alpine
+    container_name: transito-db
+    environment:
+      POSTGRES_DB: transito
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/data/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d transito"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # 2. Réplicas da API FastAPI (Mapeadas explicitamente para fins didáticos)
+  # Cada container é um nó de processamento independente com seu próprio identificador (INSTANCE_NAME)
+  api-node-1:
+    build: .
+    container_name: api-node-1
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgres@db:5432/transito
+      - INSTANCE_NAME=api-node-1
+      - FORCE_SIMULATION=True  # Defina como False se quiser rodar inferência YOLOv8 real (consome mais CPU)
+    volumes:
+      - shared_assets:/app/assets
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api-node-2:
+    build: .
+    container_name: api-node-2
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgres@db:5432/transito
+      - INSTANCE_NAME=api-node-2
+      - FORCE_SIMULATION=True
+    volumes:
+      - shared_assets:/app/assets
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api-node-3:
+    build: .
+    container_name: api-node-3
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgres@db:5432/transito
+      - INSTANCE_NAME=api-node-3
+      - FORCE_SIMULATION=True
+    volumes:
+      - shared_assets:/app/assets
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # 3. Load Balancer Nginx
+  # Recebe todo o tráfego de imagens na porta pública 8000 e distribui entre os nós api-node-1, 2 e 3
+  nginx:
+    image: nginx:latest
+    container_name: transito-nginx
+    ports:
+      - "8000:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - api-node-1
+      - api-node-2
+      - api-node-3
+
+volumes:
+  postgres_data:
+  shared_assets:
